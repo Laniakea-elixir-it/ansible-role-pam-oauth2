@@ -1,0 +1,43 @@
+---
+# Install pam_oauth2_device from pre-built .deb on GitHub Releases
+
+- name: Install runtime dependencies
+  ansible.builtin.apt:
+    name:
+      - wget
+      - libcurl3-nss
+      - libpam0g
+    state: present
+    update_cache: true
+
+- name: Set .deb download URL
+  ansible.builtin.set_fact:
+    _pam_deb_url: >-
+      {{ pam_package_repo }}/releases/download/{{ pam_package_version }}/pam-oauth2-device_{{ pam_package_version }}_all.deb
+    _pam_deb_dest: "/tmp/pam-oauth2-device_{{ pam_package_version }}_all.deb"
+
+- name: Check currently installed version
+  ansible.builtin.shell: |
+    dpkg-query -W -f='${Version}' pam-oauth2-device 2>/dev/null || echo "not-installed"
+  register: _installed_version
+  changed_when: false
+
+- name: Download .deb package
+  ansible.builtin.get_url:
+    url: "{{ _pam_deb_url }}"
+    dest: "{{ _pam_deb_dest }}"
+    mode: "0644"
+  when: _installed_version.stdout != pam_package_version
+
+- name: Install .deb package
+  ansible.builtin.apt:
+    deb: "{{ _pam_deb_dest }}"
+    state: present
+  when: _installed_version.stdout != pam_package_version
+  notify: Restart sshd
+
+- name: Clean up downloaded .deb
+  ansible.builtin.file:
+    path: "{{ _pam_deb_dest }}"
+    state: absent
+  when: _installed_version.stdout != pam_package_version

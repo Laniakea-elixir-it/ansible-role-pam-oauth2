@@ -1,0 +1,74 @@
+---
+# Installation method
+# 'package' (default): install pre-built .deb from GitHub Releases
+# 'build'            : clone repo and compile from source
+pam_install_method: "package"
+
+# Package install settings (used when pam_install_method: package)
+pam_package_repo:    "https://github.com/Laniakea-elixir-it/pam_oauth2_device"
+pam_package_version: "0.0.4"   # version tag as it appears in the release URL
+
+# Build-from-source settings (used when pam_install_method: build)
+pam_module_repo:   "https://github.com/Laniakea-elixir-it/pam_oauth2_device"
+pam_module_branch: "master"
+pam_module_dest:   "/opt/pam_oauth2_device"
+pam_build_deps:
+  - git
+  - make
+  - gcc
+  - build-essential
+  - libcurl4-nss-dev
+  - libpam0g-dev
+  - qrencode
+
+# Install paths (same regardless of method)
+pam_module_so:   "/usr/lib/x86_64-linux-gnu/security/pam_oauth2_device.so"
+pam_config_dir:  "/etc/pam_oauth2_device"
+pam_config_path: "/etc/pam_oauth2_device/config.json"
+
+# Identity Provider
+# supported provider: iam, lifescience, egi and keycloak
+idp_provider: "iam"
+
+oidc_providers:
+  iam:
+    device_endpoint:   "change_it"
+    token_endpoint:    "change_it"
+    userinfo_endpoint: "change_it"
+  lifescience:
+    device_endpoint:   "change_it"
+    token_endpoint:    "change_it"
+    userinfo_endpoint: "change_it"
+  egi:
+    device_endpoint:   "FILL_ME"
+    token_endpoint:    "FILL_ME"
+    userinfo_endpoint: "FILL_ME"
+
+# OIDC client (non-secret)
+username_attribute: "preferred_username"
+allowed_groups: []
+
+# Email delivery (optional)
+enable_email: false
+smtp:
+  smtp_server_url:  "smtps://smtp.example.com:465"
+  smtp_username:    ""
+  smtp_insecure:    false
+  smtp_ca_path:     ""
+  from_address:     "vpn@example.com"
+  from_username:    "noreply@example.com"
+  cc_address:       ""
+
+# QR code (-1 = disabled)
+qr_error_correction_level: -1
+
+# PAM module debug
+pam_debug: true
+
+# SSH/PAM integration
+sshd_config_file: "/etc/ssh/sshd_config"
+pam_sshd_file:    "/etc/pam.d/sshd"
+
+# Jump user for automation
+jump_user: "im"
+extra_local_users: []

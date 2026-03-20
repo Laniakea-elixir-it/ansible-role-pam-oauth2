@@ -1,0 +1,122 @@
+---
+# Install and configure pam_oauth2_device
+# pam_install_method: 'package' (default) | 'build'
+
+- name: Validate required vault variables
+  ansible.builtin.assert:
+    that:
+      - client_id is defined and client_id | length > 0
+      - client_secret is defined and client_secret | length > 0
+      - preferred_username is defined and preferred_username | length > 0
+      - jump_user_pubkey is defined and jump_user_pubkey | length > 0
+    fail_msg: >
+      Missing required vault variables. Ensure group_vars/bastion.vault.yml
+      defines: client_id, client_secret, preferred_username, jump_user_pubkey.
+
+# Install: package (default)
+- name: Install pam_oauth2_device from pre-built .deb package
+  ansible.builtin.include_tasks: install_package.yml
+  when: pam_install_method == 'package'
+
+# Install: build from source
+- name: Build and install pam_oauth2_device from source
+  ansible.builtin.include_tasks: install_build.yml
+  when: pam_install_method == 'build'
+
+# Local users
+- name: Build unified local user list
+  ansible.builtin.set_fact:
+    oidc_local_users: "{{ ([preferred_username] + (extra_local_users | default([]))) | unique }}"
+
+- name: Ensure OIDC/local users exist with valid shells
+  ansible.builtin.user:
+    name: "{{ item }}"
+    state: present
+    shell: /bin/bash
+    create_home: true
+  loop: "{{ oidc_local_users }}"
+
+- name: Ensure pam_mkhomedir in common-session
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-session
+    regexp: '^session\s+required\s+pam_mkhomedir\.so'
+    line: 'session required pam_mkhomedir.so skel=/etc/skel umask=0077'
+    state: present
+
+# Config
+- name: Create PAM config directory
+  ansible.builtin.file:
+    path: "{{ pam_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Render /etc/pam_oauth2_device/config.json
+  ansible.builtin.template:
+    src: pam_config.json.j2
+    dest: "{{ pam_config_path }}"
+    owner: root
+    group: root
+    mode: "0640"
+  notify: Restart sshd
+
+# SSH PAM integration
+- name: Inject pam_oauth2_device before common-auth in sshd PAM stack
+  ansible.builtin.blockinfile:
+    path: "{{ pam_sshd_file }}"
+    marker: "# {mark} OIDC PAM"
+    insertbefore: '^[#]?\s*@include\s+common-auth'
+    block: |
+      auth    sufficient  pam_oauth2_device.so {{ pam_config_path }}
+  notify: Restart sshd
+
+- name: Remove @include common-auth from sshd PAM stack
+  ansible.builtin.lineinfile:
+    path: "{{ pam_sshd_file }}"
+    regexp: '^[#]?\s*@include\s+common-auth\s*$'
+    state: absent
+    backup: true
+  notify: Restart sshd
+
+# sshd_config
+- name: Ensure KbdInteractiveAuthentication yes
+  ansible.builtin.lineinfile:
+    path: "{{ sshd_config_file }}"
+    regexp: '^KbdInteractiveAuthentication\s+'
+    line: 'KbdInteractiveAuthentication yes'
+    state: present
+    backup: true
+  notify: Restart sshd
+
+- name: Ensure ChallengeResponseAuthentication yes
+  ansible.builtin.lineinfile:
+    path: "{{ sshd_config_file }}"
+    regexp: '^ChallengeResponseAuthentication\s+'
+    line: 'ChallengeResponseAuthentication yes'
+    state: present
+    backup: true
+  notify: Restart sshd
+
+- name: Ensure UsePAM yes
+  ansible.builtin.lineinfile:
+    path: "{{ sshd_config_file }}"
+    regexp: '^UsePAM\s+'
+    line: 'UsePAM yes'
+    state: present
+    backup: true
+  notify: Restart sshd
+
+# Jump user
+- name: Ensure jump user '{{ jump_user }}' exists
+  ansible.builtin.user:
+    name: "{{ jump_user }}"
+    state: present
+    shell: /bin/bash
+    create_home: true
+
+- name: Authorize SSH key for jump user '{{ jump_user }}'
+  ansible.posix.authorized_key:
+    user: "{{ jump_user }}"
+    state: present
+    key: "{{ jump_user_pubkey }}"

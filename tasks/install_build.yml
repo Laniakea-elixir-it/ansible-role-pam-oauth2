@@ -1,0 +1,38 @@
+---
+# Build and install pam_oauth2_device from source
+
+- name: Install build and runtime dependencies
+  ansible.builtin.apt:
+    name: "{{ pam_build_deps }}"
+    state: present
+    update_cache: true
+
+- name: Clone pam_oauth2_device repository
+  ansible.builtin.git:
+    repo: "{{ pam_module_repo }}"
+    dest: "{{ pam_module_dest }}"
+    version: "{{ pam_module_branch }}"
+    force: true
+    update: true
+
+- name: Build pam_oauth2_device
+  ansible.builtin.command:
+    cmd: make
+    chdir: "{{ pam_module_dest }}"
+    creates: "{{ pam_module_dest }}/pam_oauth2_device.so"
+
+- name: Ensure PAM security module directory exists
+  ansible.builtin.file:
+    path: "{{ pam_module_so | dirname }}"
+    state: directory
+    mode: "0755"
+
+- name: Install pam_oauth2_device.so into system PAM dir
+  ansible.builtin.copy:
+    src: "{{ pam_module_dest }}/pam_oauth2_device.so"
+    dest: "{{ pam_module_so }}"
+    owner: root
+    group: root
+    mode: "0644"
+    remote_src: true
+  notify: Restart sshd
