@@ -48,6 +48,11 @@ oidc_providers:
 username_attribute: "preferred_username"
 allowed_groups: []
 
+# OIDC scopes
+oidc_scopes:
+  - openid
+  - profile
+
 # Email delivery (optional)
 enable_email: false
 smtp:
